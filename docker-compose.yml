@@ -9,17 +9,26 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: password
     volumes:
       - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: timesheet-backend
+    # Образ aspnet:8.0 по умолчанию слушает порт 8080 (ASPNETCORE_HTTP_PORTS)
     ports:
       - "5000:8080"
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
     environment:
+      - ASPNETCORE_ENVIRONMENT=Development
       - MongoDb__ConnectionString=mongodb://admin:password@mongo:27017
       - MongoDb__DatabaseName=TimesheetDb
     restart: on-failure

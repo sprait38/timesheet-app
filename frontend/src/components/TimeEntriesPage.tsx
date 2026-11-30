@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTimeEntriesStore } from '../store/timeEntriesStore';
 import { useEmployeesStore } from '../store/employeesStore';
 import { useProjectsStore } from '../store/projectsStore';
+import { TimeEntry, TimeEntryFilters } from '../types';
 import TimeEntryFormModal from './TimeEntryFormModal';
 import Notification from './Notification';
 
@@ -22,7 +23,7 @@ const TimeEntriesPage: React.FC = () => {
   const { employees, fetch: fetchEmployees } = useEmployeesStore();
   const { projects, fetch: fetchProjects } = useProjectsStore();
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<any>(null);
+  const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
 
   useEffect(() => {
     fetchEmployees();
@@ -35,7 +36,10 @@ const TimeEntriesPage: React.FC = () => {
 
   const handleFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFilters({ [name]: value || undefined });
+    const numeric = name === 'year' || name === 'month';
+    setFilters({
+      [name]: value === '' ? undefined : numeric ? Number(value) : value,
+    } as Partial<TimeEntryFilters>);
   };
 
   const handleDelete = async (id: string) => {
@@ -47,7 +51,7 @@ const TimeEntriesPage: React.FC = () => {
     }
   };
 
-  const handleEdit = (entry: any) => {
+  const handleEdit = (entry: TimeEntry) => {
     setEditingEntry(entry);
     setModalOpen(true);
   };
@@ -129,7 +133,7 @@ const TimeEntriesPage: React.FC = () => {
       {modalOpen && (
         <TimeEntryFormModal
           onClose={handleCloseModal}
-          entry={editingEntry}
+          entry={editingEntry ?? undefined}
           employees={employees}
           projects={projects}
         />

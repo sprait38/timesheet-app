@@ -14,9 +14,11 @@ public class PeriodService : IPeriodService
 
     public async Task<bool> IsPeriodClosedAsync(int year, int month, CancellationToken ct)
     {
-        var period = await _closedPeriods
-            .Find(p => p.Year == year && p.Month == month)
-            .FirstOrDefaultAsync(ct);
-        return period != null;
+        var filter = Builders<ClosedPeriod>.Filter.And(
+            Builders<ClosedPeriod>.Filter.Eq(p => p.Year, year),
+            Builders<ClosedPeriod>.Filter.Eq(p => p.Month, month));
+
+        var count = await _closedPeriods.CountDocumentsAsync(filter, new CountOptions(), ct);
+        return count > 0;
     }
 }

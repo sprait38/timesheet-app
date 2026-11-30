@@ -1,6 +1,7 @@
 using FluentValidation;
 using MediatR;
 using Microsoft.OpenApi.Models;
+using Timesheet.Api.Infrastructure.Behaviors;
 using Timesheet.Api.Infrastructure.Data;
 using Timesheet.Api.Infrastructure.Extensions;
 using Timesheet.Api.Infrastructure.Filters;
@@ -23,6 +24,9 @@ builder.Services.AddScoped<IPeriodService, PeriodService>();
 
 // MediatR
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
+
+// Pipeline-поведение валидации
+builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
 // FluentValidation
 builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
@@ -58,7 +62,9 @@ using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<MongoDbContext>();
     var lifetime = scope.ServiceProvider.GetRequiredService<IHostApplicationLifetime>();
-    await DbInitializer.InitializeAsync(dbContext, lifetime.ApplicationStopping);
+    var initLogger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>()
+        .CreateLogger("DbInitializer");
+    await DbInitializer.InitializeAsync(dbContext, lifetime.ApplicationStopping, initLogger);
 }
 
 if (app.Environment.IsDevelopment())

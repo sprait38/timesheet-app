@@ -29,8 +29,8 @@ public class CreateTimeEntryHandler : IRequestHandler<CreateTimeEntryCommand, Ti
     public async Task<TimeEntryDto> Handle(CreateTimeEntryCommand request, CancellationToken ct)
     {
         // 1. Проверка закрытого периода
-        if (await _periodService.IsPeriodClosedAsync(request.Date.Year, request.Date.Month, ct))
-            throw new BusinessException("Период закрыт для редактирования");
+        TimeEntryPolicy.EnsurePeriodOpen(
+            await _periodService.IsPeriodClosedAsync(request.Date.Year, request.Date.Month, ct));
 
         // 2. Проверка существования сотрудника и ставки на дату
         var employee = await _employees.Find(e => e.Id == request.EmployeeId).FirstOrDefaultAsync(ct);
@@ -38,36 +38,31 @@ public class CreateTimeEntryHandler : IRequestHandler<CreateTimeEntryCommand, Ti
             throw new NotFoundException("Сотрудник не найден");
 
         var rate = _rateService.GetRateForDate(employee, request.Date);
-        if (!rate.HasValue)
-            throw new BusinessException("На дату записи у сотрудника нет действующей ставки");
+        TimeEntryPolicy.EnsureRateExists(rate);
 
         // 3. Проверка проекта и периода
         var project = await _projects.Find(p => p.Id == request.ProjectId).FirstOrDefaultAsync(ct);
         if (project == null)
             throw new NotFoundException("Проект не найден");
-        if (request.Date < project.StartDate || (project.EndDate.HasValue && request.Date > project.EndDate.Value))
-            throw new BusinessException("Дата вне периода проекта");
+        TimeEntryPolicy.EnsureProjectDate(project, request.Date);
 
-        // 4. Валидация часов: кратность 0.5, положительные, <= 24
-        if (request.Hours <= 0 || request.Hours % 0.5m != 0)
-            throw new BusinessException("Часы должны быть положительными и кратными 0.5");
-        if (request.Hours > 24)
-            throw new BusinessException("За одну запись не более 24 часов");
+        // 4. Валидация часов
+        TimeEntryPolicy.EnsureHoursValid(request.Hours);
 
-        // 5. Проверка суммарного лимита за день (не более 24)
+        // 5. Проверка суммарного лимита за день
         var dayStart = request.Date.Date;
         var dayEnd = dayStart.AddDays(1);
         var dailyHours = await _timeEntries
             .Find(e => e.EmployeeId == request.EmployeeId && e.Date >= dayStart && e.Date < dayEnd)
             .Project(e => e.Hours)
             .ToListAsync(ct);
-        var totalDaily = dailyHours.Sum() + request.Hours;
-        if (totalDaily > 24)
-            throw new BusinessException($"Суммарно за день не более 24 часов (текущий итог: {totalDaily})");
+        var otherHours = dailyHours.Sum();
+        TimeEntryPolicy.EnsureDailyLimit(otherHours, request.Hours);
 
         // 6. Создание записи
-        var amount = Math.Round(request.Hours * rate.Value, 2, MidpointRounding.AwayFromZero);
-        var isOvertime = totalDaily > 12; // переработка, если за день больше 12
+        var totalDaily = otherHours + request.Hours;
+        var amount = TimeEntryPolicy.CalculateAmount(request.Hours, rate!.Value);
+        var isOvertime = TimeEntryPolicy.IsOvertime(totalDaily);
 
         var entry = new TimeEntry
         {

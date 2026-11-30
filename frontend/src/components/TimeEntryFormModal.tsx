@@ -3,13 +3,14 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useTimeEntriesStore } from '../store/timeEntriesStore';
+import { TimeEntry, Employee, Project } from '../types';
 
 interface FormValues {
   employeeId: string;
   projectId: string;
   date: string;
   hours: number;
-  comment: string;
+  comment?: string;
 }
 
 const schema = yup.object({
@@ -17,18 +18,19 @@ const schema = yup.object({
   projectId: yup.string().required('Выберите проект'),
   date: yup.string().required('Укажите дату'),
   hours: yup.number()
+    .typeError('Укажите часы')
+    .required('Укажите часы')
     .positive('Часы должны быть положительными')
-    .test('is-half', 'Часы должны быть кратны 0.5', value => value % 0.5 === 0)
     .max(24, 'Не более 24 часов')
-    .required('Укажите часы'),
+    .test('is-half', 'Часы должны быть кратны 0.5', value => value == null || value % 0.5 === 0),
   comment: yup.string(),
 });
 
 interface Props {
   onClose: () => void;
-  entry?: any;
-  employees: any[];
-  projects: any[];
+  entry?: TimeEntry;
+  employees: Employee[];
+  projects: Project[];
 }
 
 const TimeEntryFormModal: React.FC<Props> = ({ onClose, entry, employees, projects }) => {

@@ -1,11 +1,12 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Bson.Serialization.IdGenerators;
 
 namespace Timesheet.Api.Models;
 
 public class TimeEntry
 {
-    [BsonId]
+    [BsonId(IdGenerator = typeof(StringObjectIdGenerator))]
     public string? Id { get; set; }
 
     public string EmployeeId { get; set; } = null!;

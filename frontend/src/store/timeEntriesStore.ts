@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { TimeEntry, TimeEntryFilters, PaginatedResult } from '../types';
+import { TimeEntry, TimeEntryFilters, PaginatedResult, TimeEntryInput } from '../types';
 import * as api from '../api/timeEntries';
 
 interface TimeEntriesState {
@@ -11,7 +11,7 @@ interface TimeEntriesState {
   pageSize: number;
   filters: TimeEntryFilters;
   fetch: (filters?: TimeEntryFilters) => Promise<void>;
-  add: (entry: Omit<TimeEntry, 'id' | 'version' | 'amount'>) => Promise<void>;
+  add: (entry: TimeEntryInput) => Promise<void>;
   update: (id: string, entry: Partial<TimeEntry> & { version: number }) => Promise<void>;
   remove: (id: string) => Promise<void>;
   setFilters: (filters: Partial<TimeEntryFilters>) => void;
@@ -49,6 +49,7 @@ export const useTimeEntriesStore = create<TimeEntriesState>((set, get) => ({
       }));
     } catch (err: any) {
       set({ error: err.message, loading: false });
+      throw err;
     }
   },
 
@@ -62,6 +63,7 @@ export const useTimeEntriesStore = create<TimeEntriesState>((set, get) => ({
       }));
     } catch (err: any) {
       set({ error: err.message, loading: false });
+      throw err;
     }
   },
 
@@ -71,11 +73,12 @@ export const useTimeEntriesStore = create<TimeEntriesState>((set, get) => ({
       await api.deleteTimeEntry(id);
       set(state => ({
         entries: state.entries.filter(e => e.id !== id),
-        total: state.total - 1,
+        total: Math.max(0, state.total - 1),
         loading: false,
       }));
     } catch (err: any) {
       set({ error: err.message, loading: false });
+      throw err;
     }
   },
 

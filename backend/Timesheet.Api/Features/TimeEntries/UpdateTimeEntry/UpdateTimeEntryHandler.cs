@@ -26,58 +26,55 @@ public class UpdateTimeEntryHandler : IRequestHandler<UpdateTimeEntryCommand, Ti
 
     public async Task<TimeEntryDto> Handle(UpdateTimeEntryCommand request, CancellationToken ct)
     {
-        // 1. Проверка закрытого периода
-        if (await _periodService.IsPeriodClosedAsync(request.Date.Year, request.Date.Month, ct))
-            throw new BusinessException("Период закрыт для редактирования");
-
-        // 2. Существование записи
+        // 1. Существование записи
         var existing = await _timeEntries.Find(e => e.Id == request.Id).FirstOrDefaultAsync(ct);
         if (existing == null)
             throw new NotFoundException("Запись не найдена");
 
-        // 3. Оптимистичная блокировка
+        // 2. Проверка закрытого периода: нельзя редактировать запись из закрытого месяца
+        if (await _periodService.IsPeriodClosedAsync(existing.Date.Year, existing.Date.Month, ct))
+            throw new BusinessException("Нельзя редактировать запись из закрытого периода");
+
+        // 3. Нельзя перенести запись в закрытый месяц
+        TimeEntryPolicy.EnsurePeriodOpen(
+            await _periodService.IsPeriodClosedAsync(request.Date.Year, request.Date.Month, ct));
+
+        // 4. Оптимистичная блокировка
         if (existing.Version != request.Version)
             throw new ConcurrencyException("Запись была изменена другим пользователем. Обновите страницу.");
 
-        // 4. Проверка сотрудника и ставки
+        // 5. Проверка сотрудника и ставки
         var employee = await _employees.Find(e => e.Id == request.EmployeeId).FirstOrDefaultAsync(ct);
         if (employee == null)
             throw new NotFoundException("Сотрудник не найден");
         var rate = _rateService.GetRateForDate(employee, request.Date);
-        if (!rate.HasValue)
-            throw new BusinessException("На дату записи у сотрудника нет действующей ставки");
+        TimeEntryPolicy.EnsureRateExists(rate);
 
-        // 5. Проверка проекта
+        // 6. Проверка проекта
         var project = await _projects.Find(p => p.Id == request.ProjectId).FirstOrDefaultAsync(ct);
         if (project == null)
             throw new NotFoundException("Проект не найден");
-        if (request.Date < project.StartDate || (project.EndDate.HasValue && request.Date > project.EndDate.Value))
-            throw new BusinessException("Дата вне периода проекта");
+        TimeEntryPolicy.EnsureProjectDate(project, request.Date);
 
-        // 6. Часы
-        if (request.Hours <= 0 || request.Hours % 0.5m != 0)
-            throw new BusinessException("Часы должны быть положительными и кратными 0.5");
-        if (request.Hours > 24)
-            throw new BusinessException("За одну запись не более 24 часов");
+        // 7. Часы
+        TimeEntryPolicy.EnsureHoursValid(request.Hours);
 
-        // 7. Суммарный лимит за день (исключая текущую запись)
+        // 8. Суммарный лимит за день (исключая текущую запись)
         var dayStart = request.Date.Date;
         var dayEnd = dayStart.AddDays(1);
         var otherHours = await _timeEntries
             .Find(e => e.EmployeeId == request.EmployeeId && e.Date >= dayStart && e.Date < dayEnd && e.Id != request.Id)
             .Project(e => e.Hours)
             .ToListAsync(ct);
-        var totalDaily = otherHours.Sum() + request.Hours;
-        if (totalDaily > 24)
-            throw new BusinessException($"Суммарно за день не более 24 часов (текущий итог: {totalDaily})");
+        TimeEntryPolicy.EnsureDailyLimit(otherHours.Sum(), request.Hours);
 
-        // 8. Обновление
+        // 9. Обновление
         existing.EmployeeId = request.EmployeeId;
         existing.ProjectId = request.ProjectId;
         existing.Date = request.Date;
         existing.Hours = request.Hours;
         existing.Comment = request.Comment;
-        existing.Amount = Math.Round(request.Hours * rate.Value, 2, MidpointRounding.AwayFromZero);
+        existing.Amount = TimeEntryPolicy.CalculateAmount(request.Hours, rate!.Value);
         existing.UpdatedAt = DateTime.UtcNow;
         existing.UpdatedBy = "system";
         existing.Version += 1;
@@ -91,9 +88,8 @@ public class UpdateTimeEntryHandler : IRequestHandler<UpdateTimeEntryCommand, Ti
         if (result.MatchedCount == 0)
             throw new ConcurrencyException("Запись была изменена другим пользователем. Обновите страницу.");
 
-        // Пересчёт переработки (необязательно, но можем вернуть актуальный флаг)
-        var dailyTotalAfter = otherHours.Sum() + request.Hours;
-        var isOvertime = dailyTotalAfter > 12;
+        // 10. Пересчёт переработки
+        var isOvertime = TimeEntryPolicy.IsOvertime(otherHours.Sum() + request.Hours);
 
         return new TimeEntryDto
         {

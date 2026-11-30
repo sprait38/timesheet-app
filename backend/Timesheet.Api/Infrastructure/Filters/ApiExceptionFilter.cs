@@ -1,3 +1,4 @@
+using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -14,22 +15,45 @@ public class ApiExceptionFilter : IExceptionFilter
 
     public void OnException(ExceptionContext context)
     {
-        // Логируем полную ошибку
-        _logger.LogError(context.Exception, "Unhandled exception occurred");
+        var ex = context.Exception;
+        _logger.LogError(ex, "Unhandled exception: {Path}", context.HttpContext.Request.Path);
 
-        var response = new
+        context.Result = ex switch
         {
-            Code = "Error",
-            Message = context.Exception.Message,
-            Details = context.Exception.InnerException?.Message
-        };
+            BusinessException b => new BadRequestObjectResult(new
+            {
+                Code = "Business",
+                b.Message
+            }),
 
-        context.Result = context.Exception switch
-        {
-            BusinessException => new BadRequestObjectResult(response),
-            ConcurrencyException => new ConflictObjectResult(response),
-            NotFoundException => new NotFoundObjectResult(response),
-            _ => new ObjectResult(response) { StatusCode = 500 }
+            ConcurrencyException c => new ConflictObjectResult(new
+            {
+                Code = "Conflict",
+                c.Message
+            }),
+
+            NotFoundException n => new NotFoundObjectResult(new
+            {
+                Code = "NotFound",
+                n.Message
+            }),
+
+            FluentValidation.ValidationException v => new BadRequestObjectResult(new
+            {
+                Code = "Validation",
+                Message = "Ошибка валидации",
+                Errors = v.Errors
+                    .GroupBy(e => e.PropertyName)
+                    .ToDictionary(
+                        g => g.Key ?? "(общее)",
+                        g => g.Select(e => e.ErrorMessage).ToArray())
+            }),
+
+            _ => new ObjectResult(new
+            {
+                Code = "Internal",
+                Message = "Внутренняя ошибка сервера"
+            }) { StatusCode = 500 }
         };
 
         context.ExceptionHandled = true;

@@ -38,15 +38,19 @@ public class GetProjectReportHandler : IRequestHandler<GetProjectReportQuery, IE
         var projectIds = entries.Select(e => e.ProjectId).Distinct().ToList();
 
         var employees = await employeesCollection
-            .Find(e => employeeIds.Contains(e.Id))
+            .Find(e => e.Id != null && employeeIds.Contains(e.Id))
             .ToListAsync(ct);
 
         var projects = await projectsCollection
-            .Find(p => projectIds.Contains(p.Id))
+            .Find(p => p.Id != null && projectIds.Contains(p.Id))
             .ToListAsync(ct);
 
-        var empDict = employees.ToDictionary(e => e.Id!);
-        var projDict = projects.ToDictionary(p => p.Id!);
+        var empDict = employees
+            .Where(e => e.Id != null)
+            .ToDictionary(e => e.Id!);
+        var projDict = projects
+            .Where(p => p.Id != null)
+            .ToDictionary(p => p.Id!);
 
         // 3. Группируем по проектам
         var result = new Dictionary<string, ProjectReportRowDto>();

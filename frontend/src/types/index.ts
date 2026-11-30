@@ -33,6 +33,15 @@ export interface TimeEntryFilters {
   pageSize?: number;
 }
 
+// Данные формы создания записи (сервер сам вычисляет amount, rateApplied, isOvertime)
+export interface TimeEntryInput {
+  employeeId: string;
+  projectId: string;
+  date: string;
+  hours: number;
+  comment?: string;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   totalCount: number;

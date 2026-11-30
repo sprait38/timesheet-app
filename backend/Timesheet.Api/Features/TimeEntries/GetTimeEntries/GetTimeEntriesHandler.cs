@@ -41,17 +41,22 @@ public class GetTimeEntriesHandler : IRequestHandler<GetTimeEntriesQuery, Pagina
 
         var entries = await _timeEntries
             .Find(filter)
+            .Sort(Builders<TimeEntry>.Sort.Descending(e => e.Date).Ascending(e => e.Id))
             .Skip((request.Page - 1) * request.PageSize)
             .Limit(request.PageSize)
             .ToListAsync(ct);
 
         // Загрузка сотрудников и проектов для подстановки имён
-        var employeeIds = entries.Select(e => e.EmployeeId).Distinct();
-        var projectIds = entries.Select(e => e.ProjectId).Distinct();
-        var employees = await _employees.Find(e => employeeIds.Contains(e.Id)).ToListAsync(ct);
-        var projects = await _projects.Find(p => projectIds.Contains(p.Id)).ToListAsync(ct);
-        var empDict = employees.ToDictionary(e => e.Id);
-        var projDict = projects.ToDictionary(p => p.Id);
+        var employeeIds = entries.Select(e => e.EmployeeId).Distinct().ToList();
+        var projectIds = entries.Select(e => e.ProjectId).Distinct().ToList();
+        var employees = await _employees.Find(e => e.Id != null && employeeIds.Contains(e.Id)).ToListAsync(ct);
+        var projects = await _projects.Find(p => p.Id != null && projectIds.Contains(p.Id)).ToListAsync(ct);
+        var empDict = employees
+            .Where(e => e.Id != null)
+            .ToDictionary(e => e.Id!);
+        var projDict = projects
+            .Where(p => p.Id != null)
+            .ToDictionary(p => p.Id!);
 
         // Для расчёта переработки за день нужны суммарные часы по каждому дню для каждого сотрудника
         // Сделаем один дополнительный запрос для группировки по дню и сотруднику

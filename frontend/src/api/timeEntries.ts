@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { TimeEntry, PaginatedResult, TimeEntryFilters } from '../types';
+import { TimeEntry, PaginatedResult, TimeEntryFilters, TimeEntryInput } from '../types';
 
 export const fetchTimeEntries = async (filters: TimeEntryFilters): Promise<PaginatedResult<TimeEntry>> => {
   const params = new URLSearchParams();
@@ -13,7 +13,7 @@ export const fetchTimeEntries = async (filters: TimeEntryFilters): Promise<Pagin
   return response.data;
 };
 
-export const createTimeEntry = async (entry: Omit<TimeEntry, 'id' | 'version' | 'amount'>): Promise<TimeEntry> => {
+export const createTimeEntry = async (entry: TimeEntryInput): Promise<TimeEntry> => {
   const response = await apiClient.post('/api/time-entries', entry);
   return response.data;
 };

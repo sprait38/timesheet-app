@@ -4,5 +4,5 @@ namespace Timesheet.Api.Infrastructure.Services;
 
 public interface IEmployeeRateService
 {
-    decimal? GetRateForDate(Employee employee, DateTime date);
+    decimal? GetRateForDate(Employee? employee, DateTime date);
 }
